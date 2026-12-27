@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#22304a">
+<meta name="color-scheme" content="light">
+<meta name="description" content="英単語クイズに正解してサイコロを振り、30マスの旅路を進むすごろく。3つのコース、覚えた単語のコレクション、復習帳と称号つき。">
+<title>英単語すごろく — ことばの旅路</title>
+<style>
+:root{
+  --paper:#f7f1e1; --paper2:#fffaf0; --ink:#22304a; --muted:#4d5866;
+  --shu:#b23a26; --teal:#17685c; --gold:#8a6414; --line:#d8cbb0;
+  --cell:#fffaf0; --cell-alt:#f1e6cd; --focus:#1f5fd0;
+  --r-s:8px; --r-m:12px; --r-l:16px;
+  --shadow:0 1px 2px rgba(34,48,74,.12),0 8px 24px rgba(34,48,74,.10);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",sans-serif;
+  line-height:1.6;font-size:16px}
+.wrap{max-width:1080px;margin:0 auto;padding:24px 16px 56px}
+header{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 24px;margin-bottom:16px}
+h1{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  font-size:clamp(28px,5vw,40px);margin:0;letter-spacing:.04em}
+h1 .en{display:block;font-size:12px;letter-spacing:.32em;color:var(--shu);
+  font-family:inherit;font-weight:700}
+.lead{margin:0;color:var(--muted);max-width:34em}
+.title-badge{margin-left:auto;text-align:right}
+.title-badge .t{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:20px;font-weight:700}
+.title-badge .s{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.courses{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 16px}
+button{font:inherit;cursor:pointer;color:inherit}
+button:focus-visible,a:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:4px}
+.course-btn{min-height:44px;padding:8px 16px;border:1.5px solid var(--ink);border-radius:999px;
+  background:var(--paper2);font-weight:700;transition:background-color .18s ease,color .18s ease}
+.course-btn[aria-pressed="true"]{background:var(--ink);color:var(--paper2)}
+.course-btn:disabled{opacity:.45;cursor:not-allowed}
+.course-btn .lock{font-weight:400;font-size:13px}
+.layout{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(300px,1fr);gap:20px;align-items:start}
+@media (max-width:880px){.layout{grid-template-columns:1fr}.title-badge{margin-left:0;text-align:left}}
+/* 盤面: 大胆さの1か所。蛇行する旅路の地図 */
+.board{background:linear-gradient(160deg,#fdf6e3,#f3e8cc);border:2px solid var(--ink);
+  border-radius:var(--r-l);box-shadow:var(--shadow);padding:16px;position:relative}
+.board h2{margin:0 0 4px;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:20px}
+.board .sub{margin:0 0 12px;color:var(--muted);font-size:14px}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.cell{position:relative;min-height:64px;border:1.5px solid var(--line);border-radius:var(--r-s);
+  background:var(--cell);padding:4px 6px;font-size:12px;color:var(--muted);
+  display:flex;flex-direction:column;justify-content:space-between}
+.cell.alt{background:var(--cell-alt)}
+.cell .n{font-variant-numeric:tabular-nums;font-weight:700}
+.cell .mark{align-self:flex-end;font-size:16px;line-height:1}
+.cell.star{border-color:var(--gold)} .cell.star .mark{color:var(--gold)}
+.cell.back{border-color:var(--shu)} .cell.back .mark{color:var(--shu)}
+.cell.warp{border-color:var(--teal)} .cell.warp .mark{color:var(--teal)}
+.cell.goal{background:var(--ink);color:var(--paper2);border-color:var(--ink)}
+.cell.goal .n{color:var(--paper2)}
+.cell.here{outline:3px solid var(--shu);outline-offset:-1px}
+.pawn{position:absolute;right:4px;top:2px;width:26px;height:26px;border-radius:50%;
+  background:var(--shu);color:#fff;display:grid;place-items:center;font-size:14px;font-weight:700;
+  box-shadow:0 2px 6px rgba(34,48,74,.35)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:12px;font-size:13px;color:var(--muted)}
+.panel{background:var(--paper2);border:1.5px solid var(--line);border-radius:var(--r-l);
+  box-shadow:var(--shadow);padding:20px}
+.hud{display:flex;flex-wrap:wrap;gap:6px 20px;font-variant-numeric:tabular-nums;
+  border-bottom:1px dashed var(--line);padding-bottom:12px;margin-bottom:16px}
+.hud b{font-size:20px}
+.hud span{color:var(--muted);font-size:13px;display:block}
+.q-label{color:var(--shu);font-weight:700;font-size:13px;letter-spacing:.08em;margin:0}
+.q-word{font-family:Georgia,"Times New Roman",serif;font-size:clamp(34px,7vw,48px);
+  font-weight:700;margin:4px 0 2px;overflow-wrap:anywhere}
+.q-word.jp{font-family:"Hiragino Mincho ProN","Yu Mincho",serif}
+.q-hint{color:var(--muted);margin:0 0 16px;font-size:14px}
+.choices{display:grid;gap:10px}
+.choice{min-height:52px;text-align:left;padding:10px 14px;border:1.5px solid var(--ink);
+  border-radius:var(--r-m);background:#fff;font-size:17px;
+  transition:background-color .15s ease,border-color .15s ease}
+.choice:hover:not(:disabled){background:var(--cell-alt)}
+.choice .key{display:inline-grid;place-items:center;width:24px;height:24px;border:1.5px solid var(--muted);
+  border-radius:6px;font-size:13px;margin-right:10px;color:var(--muted);vertical-align:-6px}
+.choice.correct{background:#dcefe6;border-color:var(--teal);font-weight:700}
+.choice.wrong{background:#f7ddd4;border-color:var(--shu)}
+.choice:disabled{cursor:default;color:inherit}
+.msg{min-height:1.7em;margin:14px 0 0;font-weight:700}
+.msg .sub{display:block;font-weight:400;color:var(--muted);font-size:14px}
+.dice-row{display:flex;align-items:center;gap:16px;margin-top:8px;flex-wrap:wrap}
+.dice{width:64px;height:64px;border:2px solid var(--ink);border-radius:14px;background:#fff;
+  display:grid;place-items:center;font-size:34px;font-variant-numeric:tabular-nums;
+  box-shadow:var(--shadow)}
+.dice.rolling{animation:shake .45s ease}
+@keyframes shake{0%,100%{transform:rotate(0)}25%{transform:rotate(-8deg) translateY(-3px)}
+  55%{transform:rotate(7deg)}80%{transform:rotate(-4deg)}}
+.primary{min-height:52px;padding:10px 26px;border:none;border-radius:999px;background:var(--shu);
+  color:#fff;font-weight:700;font-size:17px;transition:background-color .15s ease}
+.primary:hover:not(:disabled){background:#972f1e}
+.primary:disabled{opacity:.4;cursor:not-allowed}
+.ghost{min-height:44px;padding:8px 18px;border:1.5px solid var(--ink);border-radius:999px;background:transparent;font-weight:700}
+.ghost:hover{background:var(--cell-alt)}
+.records{margin-top:20px;background:var(--paper2);border:1.5px solid var(--line);
+  border-radius:var(--r-l);box-shadow:var(--shadow);padding:20px}
+.records h2{margin:0 0 10px;font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-size:19px}
+.stats{display:flex;flex-wrap:wrap;gap:6px 28px;font-variant-numeric:tabular-nums;margin-bottom:12px}
+.stats b{font-size:19px}.stats span{color:var(--muted);font-size:13px;display:block}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 14px}
+.chip{border:1.5px solid var(--shu);color:var(--shu);border-radius:999px;padding:2px 12px;
+  font-size:14px;font-weight:700;background:#fff}
+.chip.mastered{border-color:var(--teal);color:var(--teal)}
+.empty{color:var(--muted);font-size:14px;margin:6px 0 14px}
+.actions{display:flex;flex-wrap:wrap;gap:10px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(16px);
+  background:var(--ink);color:var(--paper2);padding:10px 20px;border-radius:999px;
+  opacity:0;pointer-events:none;transition:opacity .2s ease,transform .2s ease;max-width:92vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%)}
+footer{margin-top:28px;color:var(--muted);font-size:13px}
+@media (max-width:520px){
+  .cell{min-height:52px;padding:3px 4px;font-size:11px}
+  .pawn{width:22px;height:22px;font-size:12px}
+  .grid{gap:4px}.board{padding:12px}.panel,.records{padding:16px}
+}
+@media (prefers-reduced-motion:reduce){
+  .dice.rolling{animation:none}
+  *{transition:none !important}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1><span class="en">EIGO SUGOROKU</span>英単語すごろく</h1>
+      <p class="lead">単語クイズに正解するとサイコロが振れます。30マス先のゴールを目指す、ことばの旅路です。間違えた単語は復習帳に入り、また出題されます。</p>
+    </div>
+    <div class="title-badge" aria-live="polite">
+      <div class="t" id="titleName">旅のはじめ</div>
+      <div class="s" id="titleSub">覚えた単語 0 / 120</div>
+    </div>
+  </header>
+
+  <nav class="courses" id="courses" aria-label="コース選択"></nav>
+
+  <div class="layout">
+    <section class="board" aria-label="すごろくの盤面">
+      <h2 id="boardTitle">まちのコース</h2>
+      <p class="sub" id="boardSub">日常の単語40語。ゴールはちょうど止まると上がり、出目が余ると折り返します。</p>
+      <div class="grid" id="grid"></div>
+      <div class="legend">
+        <span>★ 2マス進む</span><span>↩ 2マス戻る</span><span>⛵ 船で一気に進む</span>
+        <span>駒は朱の丸。いま <b id="posLabel">スタート</b></span>
+      </div>
+    </section>
+
+    <section class="panel" aria-label="クイズ">
+      <div class="hud">
+        <div><span>ターン</span><b id="hudTurns">0</b></div>
+        <div><span>連続正解</span><b id="hudStreak">0</b></div>
+        <div><span>このコースの最速</span><b id="hudBest">—</b></div>
+        <div><span>ゴールまで</span><b id="hudLeft">30</b></div>
+      </div>
+      <div id="quizArea">
+        <p class="q-label" id="qLabel">意味を選んでください</p>
+        <p class="q-word" id="qWord">—</p>
+        <p class="q-hint" id="qHint"></p>
+        <div class="choices" id="choices"></div>
+      </div>
+      <p class="msg" id="msg" aria-live="polite"></p>
+      <div class="dice-row">
+        <div class="dice" id="dice" aria-label="サイコロの目">?</div>
+        <button class="primary" id="diceBtn" disabled>サイコロを振る</button>
+        <button class="ghost" id="restartBtn">最初から</button>
+      </div>
+      <p class="q-hint" style="margin-top:14px">キーボード: 1〜4で解答、Enterでサイコロ。</p>
+    </section>
+  </div>
+
+  <section class="records" aria-label="記録">
+    <h2>旅の記録</h2>
+    <div class="stats">
+      <div><span>答えた問題</span><b id="stAnswered">0</b></div>
+      <div><span>正解率</span><b id="stRate">—</b></div>
+      <div><span>ゴール回数</span><b id="stClears">0</b></div>
+      <div><span>覚えた単語（2回正解）</span><b id="stMastered">0</b></div>
+    </div>
+    <h3 style="margin:8px 0 0;font-size:15px">復習帳（間違えた単語）</h3>
+    <div id="reviewBox"></div>
+    <h3 style="margin:8px 0 0;font-size:15px">覚えた単語</h3>
+    <div id="masteredBox"></div>
+    <div class="actions">
+      <button class="ghost" id="copyBtn">記録をコピー</button>
+      <button class="ghost" id="resetBtn">記録を消す</button>
+    </div>
+  </section>
+
+  <footer>Museの工房 — 英単語すごろく。記録はこの端末のブラウザにだけ保存されます。</footer>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+"use strict";
+/* ===== データ: 3コース × 40語 ===== */
+var COURSES=[
+ {id:"machi",name:"まちのコース",theme:"日常の単語40語",words:[
+  ["apple","りんご"],["bridge","橋"],["window","窓"],["garden","庭"],["kitchen","台所"],
+  ["morning","朝"],["weather","天気"],["friend","友達"],["school","学校"],["market","市場"],
+  ["letter","手紙"],["pocket","ポケット"],["bottle","瓶"],["candle","ろうそく"],["mirror","鏡"],
+  ["stairs","階段"],["umbrella","傘"],["bicycle","自転車"],["library","図書館"],["village","村"],
+  ["holiday","休日"],["dinner","夕食"],["clothes","服"],["picture","絵・写真"],["question","質問"],
+  ["answer","答え"],["price","値段"],["station","駅"],["hospital","病院"],["museum","博物館"],
+  ["breakfast","朝食"],["evening","夕方"],["bedroom","寝室"],["neighbor","近所の人"],["present","贈り物"],
+  ["season","季節"],["ticket","切符"],["wallet","財布"],["yellow","黄色"],["quiet","静かな"]]},
+ {id:"tabi",name:"旅のコース",theme:"旅と乗り物の単語40語",words:[
+  ["journey","旅"],["airport","空港"],["luggage","荷物"],["passport","旅券"],["harbor","港"],
+  ["island","島"],["mountain","山"],["river","川"],["desert","砂漠"],["forest","森"],
+  ["compass","方位磁針"],["map","地図"],["hotel","ホテル"],["train","列車"],["ship","船"],
+  ["ticket","切符"],["window","窓"],["camera","カメラ"],["souvenir","土産"],["guide","案内人"],
+  ["sunset","夕日"],["valley","谷"],["cave","洞窟"],["waterfall","滝"],["lighthouse","灯台"],
+  ["bridge","橋"],["castle","城"],["temple","寺院"],["market","市場"],["festival","祭り"],
+  ["voyage","航海"],["anchor","いかり"],["sail","帆"],["wave","波"],["shore","岸"],
+  ["cliff","崖"],["meadow","草原"],["trail","小道"],["summit","山頂"],["horizon","地平線"]]},
+ {id:"mori",name:"森のコース",theme:"自然と生き物の単語40語",words:[
+  ["fox","きつね"],["owl","ふくろう"],["deer","しか"],["rabbit","うさぎ"],["bear","くま"],
+  ["wolf","おおかみ"],["eagle","わし"],["whale","くじら"],["butterfly","蝶"],["bee","蜂"],
+  ["leaf","葉"],["branch","枝"],["root","根"],["seed","種"],["flower","花"],
+  ["rain","雨"],["snow","雪"],["wind","風"],["cloud","雲"],["thunder","雷"],
+  ["rainbow","虹"],["moon","月"],["star","星"],["earth","地球"],["ocean","大洋"],
+  ["stone","石"],["sand","砂"],["fire","火"],["ice","氷"],["shadow","影"],
+  ["feather","羽根"],["nest","巣"],["honey","はちみつ"],["acorn","どんぐり"],["moss","苔"],
+  ["fern","シダ"],["pond","池"],["stream","小川"],["breeze","そよ風"],["dawn","夜明け"]]}
+];
+var GOAL=30;
+var SPECIAL={5:"star",9:"back",14:"star",18:"warp",22:"back",26:"star"};
+var WARP_TO=24;
+var TITLES=[[110,"ことばの達人"],[80,"語彙の開拓者"],[50,"辞書の旅人"],[25,"ことば案内人"],[10,"単語拾い"],[0,"旅のはじめ"]];
+
+/* ===== 純粋ロジック（検証用に分離） ===== */
+function wordId(courseIdx,i){return courseIdx+":"+i;}
+function titleFor(mastered){for(var k=0;k<TITLES.length;k++){if(mastered>=TITLES[k][0])return TITLES[k][1];}return TITLES[TITLES.length-1][1];}
+function movePos(pos,dice){
+  var p=pos+dice, note="";
+  if(p>GOAL){p=GOAL-(p-GOAL);note="bounce";}
+  return {pos:p,note:note};
+}
+function applySpecial(pos){
+  var s=SPECIAL[pos];
+  if(!s)return{pos:pos,kind:null};
+  if(s==="star")return{pos:Math.min(GOAL,pos+2),kind:"star"};
+  if(s==="back")return{pos:Math.max(0,pos-2),kind:"back"};
+  if(s==="warp")return{pos:WARP_TO,kind:"warp"};
+  return{pos:pos,kind:null};
+}
+function shuffle(a,rnd){a=a.slice();for(var i=a.length-1;i>0;i--){var j=Math.floor(rnd()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
+function makeQuestion(courseIdx,wordIdx,reverse,rnd){
+  var words=COURSES[courseIdx].words;
+  var pool=words.map(function(_,i){return i;}).filter(function(i){return i!==wordIdx;});
+  var distractors=shuffle(pool,rnd).slice(0,3);
+  var opts=shuffle([wordIdx].concat(distractors),rnd);
+  return {course:courseIdx,word:wordIdx,reverse:!!reverse,options:opts,
+          answer:opts.indexOf(wordIdx)};
+}
+function sanitize(raw){
+  var s={v:1,course:0,pos:0,turns:0,streak:0,unlocked:1,
+         answered:0,correct:0,clears:{},best:{},counts:{},review:[],finished:false};
+  if(!raw||typeof raw!=="object")return s;
+  function num(v,lo,hi,d){return (typeof v==="number"&&isFinite(v))?Math.min(hi,Math.max(lo,Math.floor(v))):d;}
+  s.course=num(raw.course,0,COURSES.length-1,0);
+  s.pos=num(raw.pos,0,GOAL,0);
+  s.turns=num(raw.turns,0,100000,0);
+  s.streak=num(raw.streak,0,100000,0);
+  s.unlocked=num(raw.unlocked,1,COURSES.length,1);
+  if(s.course>=s.unlocked)s.course=s.unlocked-1;
+  s.answered=num(raw.answered,0,1000000,0);
+  s.correct=num(raw.correct,0,s.answered,0);
+  s.finished=raw.finished===true&&s.pos===GOAL;
+  ["clears","best"].forEach(function(k){
+    if(raw[k]&&typeof raw[k]==="object"){
+      COURSES.forEach(function(c){var v=raw[k][c.id];
+        if(typeof v==="number"&&isFinite(v)&&v>0)s[k][c.id]=Math.floor(v);});
+    }
+  });
+  if(raw.counts&&typeof raw.counts==="object"){
+    Object.keys(raw.counts).forEach(function(id){
+      var m=/^([0-2]):(\d{1,2})$/.exec(id);
+      if(m&&+m[2]<COURSES[+m[1]].words.length){
+        var v=raw.counts[id];
+        if(typeof v==="number"&&isFinite(v)&&v>0)s.counts[id]=Math.min(99,Math.floor(v));
+      }
+    });
+  }
+  if(Array.isArray(raw.review)){
+    var seen={};
+    raw.review.forEach(function(id){
+      if(typeof id==="string"&&s.counts[id]!==undefined||typeof id==="string"&&/^[0-2]:\d{1,2}$/.test(id)){
+        var m=/^([0-2]):(\d{1,2})$/.exec(id);
+        if(m&&+m[2]<COURSES[+m[1]].words.length&&!seen[id]){seen[id]=1;s.review.push(id);}
+      }
+    });
+    s.review=s.review.slice(0,120);
+  }
+  return s;
+}
+function masteredIds(s){return Object.keys(s.counts).filter(function(id){return s.counts[id]>=2;});}
+
+/* ===== 状態と保存 ===== */
+var KEY="eigo-sugoroku-v1";
+var state=sanitize(null);
+var current=null, phase="quiz", lastWord=-1;
+var saveOk=true;
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(state));saveOk=true;}
+  catch(e){saveOk=false;toast("保存できませんでした（ブラウザの保存領域を確認してください）");}
+  return saveOk;
+}
+function load(){
+  try{var raw=localStorage.getItem(KEY);state=sanitize(raw?JSON.parse(raw):null);}
+  catch(e){state=sanitize(null);}
+}
+
+/* ===== 画面 ===== */
+var $=function(id){return document.getElementById(id);};
+var toastTimer=null;
+function toast(text){
+  var t=$("toast");t.textContent=text;t.classList.add("show");
+  clearTimeout(toastTimer);toastTimer=setTimeout(function(){t.classList.remove("show");},2600);
+}
+function cellOrder(){
+  var cells=[];
+  for(var row=5;row>=0;row--){
+    for(var col=0;col<6;col++){
+      var pos=row%2===0?row*6+col:row*6+(5-col);
+      if(pos<=GOAL)cells.push(pos);
+    }
+  }
+  return cells;
+}
+function renderBoard(){
+  var grid=$("grid");grid.innerHTML="";
+  cellOrder().forEach(function(pos){
+    var d=document.createElement("div");
+    var kind=SPECIAL[pos];
+    d.className="cell"+(pos%2?" alt":"")+(kind?" "+kind:"")+(pos===GOAL?" goal":"")+(pos===state.pos?" here":"");
+    var mark=pos===GOAL?"⚑":kind==="star"?"★":kind==="back"?"↩":kind==="warp"?"⛵":"";
+    d.innerHTML='<span class="n">'+(pos===0?"スタート":pos===GOAL?"ゴール":pos)+'</span>'+
+      (mark?'<span class="mark" aria-hidden="true">'+mark+"</span>":"");
+    if(pos===state.pos){
+      var p=document.createElement("span");p.className="pawn";p.textContent="旅";
+      p.setAttribute("aria-label","現在の位置");d.appendChild(p);
+    }
+    grid.appendChild(d);
+  });
+  $("posLabel").textContent=state.pos===0?"スタート":state.pos+"マス目";
+  $("hudLeft").textContent=GOAL-state.pos;
+}
+function renderCourses(){
+  var nav=$("courses");nav.innerHTML="";
+  COURSES.forEach(function(c,i){
+    var b=document.createElement("button");
+    b.className="course-btn";b.type="button";
+    var locked=i>=state.unlocked;
+    b.disabled=locked;
+    b.setAttribute("aria-pressed",i===state.course?"true":"false");
+    b.innerHTML=c.name+(locked?' <span class="lock">（前のコースをゴールで解放）</span>':
+      (state.clears[c.id]?' <span class="lock">⚑'+state.clears[c.id]+"回</span>":""));
+    b.addEventListener("click",function(){switchCourse(i);});
+    nav.appendChild(b);
+  });
+  var c=COURSES[state.course];
+  $("boardTitle").textContent=c.name;
+  $("boardSub").textContent=c.theme+"。ゴールはちょうど止まると上がり、出目が余ると折り返します。";
+}
+function renderRecords(){
+  var mastered=masteredIds(state);
+  $("titleName").textContent=titleFor(mastered.length);
+  $("titleSub").textContent="覚えた単語 "+mastered.length+" / 120";
+  $("hudTurns").textContent=state.turns;
+  $("hudStreak").textContent=state.streak;
+  var best=state.best[COURSES[state.course].id];
+  $("hudBest").textContent=best?best+"ターン":"—";
+  $("stAnswered").textContent=state.answered;
+  $("stRate").textContent=state.answered?Math.round(state.correct/state.answered*100)+"%":"—";
+  var clears=0;Object.keys(state.clears).forEach(function(k){clears+=state.clears[k];});
+  $("stClears").textContent=clears;
+  $("stMastered").textContent=mastered.length;
+  function chips(box,ids,cls,empty){
+    var el=$(box);el.innerHTML="";
+    if(!ids.length){el.innerHTML='<p class="empty">'+empty+"</p>";return;}
+    var wrap=document.createElement("div");wrap.className="chips";
+    ids.slice(0,60).forEach(function(id){
+      var m=id.split(":"),w=COURSES[+m[0]].words[+m[1]];
+      var s=document.createElement("span");s.className="chip"+cls;
+      s.textContent=w[0]+"（"+w[1]+"）";wrap.appendChild(s);
+    });
+    if(ids.length>60){var more=document.createElement("span");more.className="empty";
+      more.textContent="ほか"+(ids.length-60)+"語";wrap.appendChild(more);}
+    el.appendChild(wrap);
+  }
+  chips("reviewBox",state.review,"","いまは空です。間違えた単語がここにたまります。");
+  chips("masteredBox",mastered," mastered","2回正解した単語がここに集まります。");
+}
+function renderAll(){renderCourses();renderBoard();renderRecords();}
+
+function pickWord(){
+  var courseReview=state.review.filter(function(id){return +id.split(":")[0]===state.course;});
+  if(courseReview.length&&Math.random()<0.45){
+    var id=courseReview[Math.floor(Math.random()*courseReview.length)];
+    return +id.split(":")[1];
+  }
+  var idx;
+  do{idx=Math.floor(Math.random()*40);}while(idx===lastWord);
+  return idx;
+}
+function nextQuestion(){
+  phase="quiz";
+  var idx=pickWord();lastWord=idx;
+  current=makeQuestion(state.course,idx,Math.random()<0.3,Math.random);
+  var w=COURSES[state.course].words[idx];
+  $("qLabel").textContent=current.reverse?"英語を選んでください":"意味を選んでください";
+  var qw=$("qWord");
+  qw.textContent=current.reverse?w[1]:w[0];
+  qw.className="q-word"+(current.reverse?" jp":"");
+  $("qHint").textContent=state.review.indexOf(wordId(state.course,idx))>=0?"復習帳の単語です。":"";
+  var box=$("choices");box.innerHTML="";
+  current.options.forEach(function(opt,i){
+    var ow=COURSES[state.course].words[opt];
+    var b=document.createElement("button");
+    b.className="choice";b.type="button";
+    b.innerHTML='<span class="key">'+(i+1)+"</span>"+(current.reverse?ow[0]:ow[1]);
+    b.addEventListener("click",function(){answer(i);});
+    box.appendChild(b);
+  });
+  $("diceBtn").disabled=true;
+  $("dice").textContent="?";
+}
+function answer(i){
+  if(phase!=="quiz"||!current)return;
+  phase="answered";
+  var w=COURSES[state.course].words[current.word];
+  var id=wordId(state.course,current.word);
+  var ok=i===current.answer;
+  state.answered++;state.turns++;
+  var buttons=$("choices").children;
+  for(var k=0;k<buttons.length;k++){
+    buttons[k].disabled=true;
+    if(k===current.answer)buttons[k].classList.add("correct");
+    else if(k===i)buttons[k].classList.add("wrong");
+  }
+  if(ok){
+    state.correct++;state.streak++;
+    state.counts[id]=(state.counts[id]||0)+1;
+    state.review=state.review.filter(function(r){return r!==id;});
+    $("msg").innerHTML="正解！ "+w[0]+" = "+w[1]+
+      '<span class="sub">サイコロを振って進みましょう'+(state.streak>=3?"（"+state.streak+"連続正解中）":"")+"</span>";
+    $("diceBtn").disabled=false;
+    $("diceBtn").focus();
+  }else{
+    state.streak=0;
+    if(state.review.indexOf(id)<0)state.review.push(id);
+    $("msg").innerHTML="おしい。正解は "+w[0]+" = "+w[1]+
+      '<span class="sub">この単語は復習帳に入りました。次の問題へ進みます。</span>';
+    save();renderAll();
+    setTimeout(function(){if(phase==="answered")nextQuestion();},1600);
+    return;
+  }
+  save();renderAll();
+}
+function rollDice(){
+  if(phase!=="answered")return;
+  phase="rolling";
+  $("diceBtn").disabled=true;
+  var dice=1+Math.floor(Math.random()*6);
+  var el=$("dice");
+  var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  el.textContent=dice;
+  if(!reduced){el.classList.remove("rolling");void el.offsetWidth;el.classList.add("rolling");}
+  setTimeout(function(){
+    var moved=movePos(state.pos,dice);
+    state.pos=moved.pos;
+    var note=moved.note==="bounce"?"ゴールを通り過ぎて折り返しました。":"";
+    var sp=applySpecial(state.pos);
+    if(sp.kind&&state.pos!==GOAL){
+      state.pos=sp.pos;
+      note+=(sp.kind==="star"?"★のマスで2マス進みました。":
+             sp.kind==="back"?"↩のマスで2マス戻りました。":"⛵船に乗って一気に進みました。");
+    }
+    if(state.pos===GOAL){
+      state.finished=true;
+      var cid=COURSES[state.course].id;
+      state.clears[cid]=(state.clears[cid]||0)+1;
+      if(!state.best[cid]||state.turns<state.best[cid])state.best[cid]=state.turns;
+      var unlockedNow=false;
+      if(state.course+1<COURSES.length&&state.unlocked<state.course+2){
+        state.unlocked=state.course+2;unlockedNow=true;
+      }
+      $("msg").innerHTML="⚑ ゴール！ "+state.turns+"ターンで旅を終えました。"+
+        '<span class="sub">'+(unlockedNow?COURSES[state.course+1].name+"が解放されました。":"")+
+        "「最初から」でもう一度、コースを替えても遊べます。</span>";
+      phase="finished";
+      save();renderAll();
+      return;
+    }
+    $("msg").innerHTML=dice+"が出て、"+state.pos+"マス目へ。"+
+      (note?'<span class="sub">'+note+"</span>":"");
+    save();renderAll();
+    nextQuestion();
+  },reduced?60:480);
+}
+function switchCourse(i){
+  if(i>=state.unlocked)return;
+  state.course=i;state.pos=0;state.turns=0;state.streak=0;state.finished=false;lastWord=-1;
+  $("msg").textContent=COURSES[i].name+"のスタートに立ちました。";
+  save();renderAll();nextQuestion();
+}
+function restart(){
+  state.pos=0;state.turns=0;state.streak=0;state.finished=false;lastWord=-1;
+  $("msg").textContent="スタートに戻りました。";
+  save();renderAll();nextQuestion();
+}
+function copyRecord(){
+  var mastered=masteredIds(state);
+  var lines=["英単語すごろく — 旅の記録",
+    "称号: "+titleFor(mastered.length)+"（覚えた単語 "+mastered.length+"/120）",
+    "答えた問題: "+state.answered+"問 / 正解率 "+
+      (state.answered?Math.round(state.correct/state.answered*100)+"%":"—")];
+  COURSES.forEach(function(c){
+    lines.push(c.name+": ゴール"+(state.clears[c.id]||0)+"回"+
+      (state.best[c.id]?"・最速"+state.best[c.id]+"ターン":""));
+  });
+  lines.push("復習帳: "+state.review.length+"語");
+  var text=lines.join("\n");
+  function done(){toast("記録をコピーしました");}
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(done,function(){toast("コピーできませんでした");});
+  }else toast("このブラウザではコピーできません");
+}
+function init(){
+  load();
+  renderAll();
+  if(state.finished){
+    phase="finished";
+    $("qLabel").textContent="旅の終わり";
+    $("qWord").textContent="⚑";
+    $("qHint").textContent=COURSES[state.course].name+"をゴールしています。";
+    $("choices").innerHTML="";
+    $("msg").innerHTML="ゴール済みです。"+'<span class="sub">「最初から」か、上のコース選択で次の旅へ。</span>';
+  }else{
+    nextQuestion();
+    if(state.pos>0||state.turns>0)$("msg").textContent="前回の続きから再開しました（"+state.pos+"マス目）。";
+  }
+  $("diceBtn").addEventListener("click",rollDice);
+  $("restartBtn").addEventListener("click",restart);
+  $("copyBtn").addEventListener("click",copyRecord);
+  $("resetBtn").addEventListener("click",function(){
+    if(!window.confirm("旅の記録をすべて消しますか？"))return;
+    state=sanitize(null);lastWord=-1;
+    try{localStorage.removeItem(KEY);}catch(e){}
+    save();renderAll();nextQuestion();
+    $("msg").textContent="記録を消して、新しい旅を始めました。";
+  });
+  document.addEventListener("keydown",function(e){
+    if(e.metaKey||e.ctrlKey||e.altKey)return;
+    if(phase==="quiz"&&["1","2","3","4"].indexOf(e.key)>=0)answer(+e.key-1);
+    else if(phase==="answered"&&e.key==="Enter"&&document.activeElement!==$("diceBtn"))rollDice();
+  });
+}
+if(typeof document!=="undefined")init();
+</script>
+</body>
+</html>
