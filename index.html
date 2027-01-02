@@ -33,7 +33,7 @@ h1 .en{display:block;font-size:12px;letter-spacing:.32em;color:var(--shu);
 .courses{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 16px}
 button{font:inherit;cursor:pointer;color:inherit}
 button:focus-visible,a:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:4px}
-.course-btn{min-height:44px;padding:8px 16px;border:1.5px solid var(--ink);border-radius:999px;
+.course-btn{min-height:48px;padding:8px 16px;border:1.5px solid var(--ink);border-radius:999px;
   background:var(--paper2);font-weight:700;transition:background-color .18s ease,color .18s ease}
 .course-btn[aria-pressed="true"]{background:var(--ink);color:var(--paper2)}
 .course-btn:disabled{opacity:.45;cursor:not-allowed}
@@ -68,7 +68,17 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--focus);outline-offs
   border-bottom:1px dashed var(--line);padding-bottom:12px;margin-bottom:16px}
 .hud b{font-size:20px}
 .hud span{color:var(--muted);font-size:13px;display:block}
+.q-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .q-label{color:var(--shu);font-weight:700;font-size:13px;letter-spacing:.08em;margin:0}
+.listen{min-height:48px;padding:6px 16px;border:1.5px solid var(--teal);border-radius:999px;
+  background:#fff;color:var(--teal);font-weight:700}
+.listen:hover:not(:disabled){background:#dcefe6}
+.listen:disabled{opacity:.45;cursor:not-allowed}
+.daily{margin:0 0 16px;padding:10px 14px;border:1.5px dashed var(--gold);border-radius:var(--r-m);background:#fdf6e3}
+.daily .row{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;font-variant-numeric:tabular-nums}
+.daily b{font-size:18px}.daily .note{color:var(--muted);font-size:13px}
+.daily .bar{height:10px;border:1.5px solid var(--gold);border-radius:999px;margin-top:8px;overflow:hidden;background:#fff}
+.daily .fill{height:100%;background:var(--gold);transition:width .3s ease}
 .q-word{font-family:Georgia,"Times New Roman",serif;font-size:clamp(34px,7vw,48px);
   font-weight:700;margin:4px 0 2px;overflow-wrap:anywhere}
 .q-word.jp{font-family:"Hiragino Mincho ProN","Yu Mincho",serif}
@@ -96,7 +106,7 @@ button:focus-visible,a:focus-visible{outline:3px solid var(--focus);outline-offs
   color:#fff;font-weight:700;font-size:17px;transition:background-color .15s ease}
 .primary:hover:not(:disabled){background:#972f1e}
 .primary:disabled{opacity:.4;cursor:not-allowed}
-.ghost{min-height:44px;padding:8px 18px;border:1.5px solid var(--ink);border-radius:999px;background:transparent;font-weight:700}
+.ghost{min-height:48px;padding:8px 18px;border:1.5px solid var(--ink);border-radius:999px;background:transparent;font-weight:700}
 .ghost:hover{background:var(--cell-alt)}
 [hidden]{display:none !important}
 .records{margin-top:20px;background:var(--paper2);border:1.5px solid var(--line);
@@ -159,8 +169,17 @@ footer{margin-top:28px;color:var(--muted);font-size:13px}
         <div><span>このコースの最速</span><b id="hudBest">—</b></div>
         <div><span>ゴールまで</span><b id="hudLeft">30</b></div>
       </div>
+      <div class="daily" aria-label="今日の旅">
+        <div class="row"><span>今日の旅</span><b id="dailyCount">0 / 10問</b>
+          <span class="note" id="dailyNote">10問答えると今日の旅は完了です</span>
+          <span class="note" id="dailyStreak"></span></div>
+        <div class="bar" role="progressbar" aria-label="今日の進み具合" aria-valuemin="0" aria-valuemax="10" aria-valuenow="0" id="dailyBar"><div class="fill" id="dailyFill" style="width:0%"></div></div>
+      </div>
       <div id="quizArea">
-        <p class="q-label" id="qLabel">意味を選んでください</p>
+        <div class="q-top">
+          <p class="q-label" id="qLabel">意味を選んでください</p>
+          <button class="listen" id="listenBtn" type="button" aria-label="英単語の発音を聞く">🔊 発音を聞く</button>
+        </div>
         <p class="q-word" id="qWord">—</p>
         <p class="q-hint" id="qHint"></p>
         <div class="choices" id="choices"></div>
@@ -172,7 +191,7 @@ footer{margin-top:28px;color:var(--muted);font-size:13px}
         <button class="primary" id="nextBtn" hidden>次の問題へ</button>
         <button class="ghost" id="restartBtn">最初から</button>
       </div>
-      <p class="q-hint" style="margin-top:14px">キーボード: 1〜4で解答、Enterでサイコロ／次の問題。コースを替えても進行はコースごとに残ります。</p>
+      <p class="q-hint" style="margin-top:14px">キーボード: 1〜4で解答、Lで発音、Enterでサイコロ／次の問題。意味→英語の問題では、答えが分かってしまうので解答後に発音が聞けます。コースを替えても進行はコースごとに残ります。</p>
     </section>
   </div>
 
@@ -262,7 +281,8 @@ function makeQuestion(courseIdx,wordIdx,reverse,rnd){
 }
 function sanitize(raw){
   var s={v:2,course:0,pos:0,turns:0,streak:0,unlocked:1,
-         answered:0,correct:0,clears:{},best:{},counts:{},review:[],finished:false,progress:{}};
+         answered:0,correct:0,clears:{},best:{},counts:{},review:[],finished:false,progress:{},
+         daily:{date:"",answered:0,streak:0,lastGoal:""}};
   COURSES.forEach(function(c){s.progress[c.id]={pos:0,turns:0,finished:false};});
   if(!raw||typeof raw!=="object")return s;
   function num(v,lo,hi,d){return (typeof v==="number"&&isFinite(v))?Math.min(hi,Math.max(lo,Math.floor(v))):d;}
@@ -300,6 +320,14 @@ function sanitize(raw){
     });
     s.review=s.review.slice(0,120);
   }
+  s.review.forEach(function(id){if((s.counts[id]||0)>=2)s.counts[id]=1;}); // 覚えた×復習帳の矛盾を解消
+  if(raw.daily&&typeof raw.daily==="object"){
+    var dk=function(v){return (typeof v==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&
+      dateKey(new Date(+v.slice(0,4),+v.slice(5,7)-1,+v.slice(8,10)))===v)?v:"";};
+    s.daily={date:dk(raw.daily.date),answered:num(raw.daily.answered,0,9999,0),
+             streak:num(raw.daily.streak,0,100000,0),lastGoal:dk(raw.daily.lastGoal)};
+    if(!s.daily.date)s.daily.answered=0;
+  }
   if(raw.progress&&typeof raw.progress==="object"){
     COURSES.forEach(function(c){
       var pr=raw.progress[c.id];
@@ -317,12 +345,44 @@ function sanitize(raw){
   s.pos=cur.pos;s.turns=cur.turns;s.finished=cur.finished;
   return s;
 }
-function masteredIds(s){return Object.keys(s.counts).filter(function(id){return s.counts[id]>=2;});}
+function masteredIds(s){return Object.keys(s.counts).filter(function(id){return s.counts[id]>=2&&s.review.indexOf(id)<0;});}
+var UNIQUE_WORDS=(function(){var seen={},n=0;COURSES.forEach(function(c){c.words.forEach(function(w){
+  if(!seen[w[0]]){seen[w[0]]=1;n++;}});});return n;})();
+function masteredUnique(s){var seen={},n=0;masteredIds(s).forEach(function(id){
+  var m=id.split(":"),en=COURSES[+m[0]].words[+m[1]][0];
+  if(!seen[en]){seen[en]=1;n++;}});return n;}
+function dateKey(d){return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");}
+function prevDateKey(key){var p=key.split("-"),d=new Date(+p[0],+p[1]-1,+p[2]);d.setDate(d.getDate()-1);return dateKey(d);}
+var DAILY_GOAL=10;
+function dailyView(s,today){
+  var d=s.daily||{date:"",answered:0,streak:0,lastGoal:""};
+  var answered=d.date===today?d.answered:0;
+  var streak=d.lastGoal===today||d.lastGoal===prevDateKey(today)?d.streak:0;
+  return {answered:answered,streak:streak,done:answered>=DAILY_GOAL};
+}
+function recordDaily(s,today){
+  if(!s.daily||s.daily.date!==today)
+    s.daily={date:today,answered:0,streak:(s.daily&&s.daily.streak)||0,lastGoal:(s.daily&&s.daily.lastGoal)||""};
+  var before=s.daily.answered;
+  s.daily.answered=Math.min(9999,s.daily.answered+1);
+  var justDone=before<DAILY_GOAL&&s.daily.answered>=DAILY_GOAL;
+  if(justDone&&s.daily.lastGoal!==today){
+    s.daily.streak=s.daily.lastGoal===prevDateKey(today)?s.daily.streak+1:1;
+    s.daily.lastGoal=today;
+  }
+  return justDone;
+}
 function wordWeight(s,courseIdx,i){
   var id=wordId(courseIdx,i);
   if(s.review.indexOf(id)>=0)return 6;          // missed words come back often
   var c=s.counts[id]||0;
   if(c>=2)return 1;                            // mastered: rare check-ins only
+  var en=COURSES[courseIdx].words[i][0];
+  for(var k=0;k<COURSES.length;k++){           // same word mastered elsewhere (ticket等)
+    if(k===courseIdx)continue;
+    for(var j=0;j<COURSES[k].words.length;j++)
+      if(COURSES[k].words[j][0]===en&&(s.counts[wordId(k,j)]||0)>=2)return 1;
+  }
   if(c===1)return 3;                           // one more correct to master
   return 4;                                    // unseen
 }
@@ -412,8 +472,16 @@ function renderCourses(){
 }
 function renderRecords(){
   var mastered=masteredIds(state);
-  $("titleName").textContent=titleFor(mastered.length);
-  $("titleSub").textContent="覚えた単語 "+mastered.length+" / 120";
+  var masteredU=masteredUnique(state);
+  $("titleName").textContent=titleFor(masteredU);
+  $("titleSub").textContent="覚えた単語 "+masteredU+" / "+UNIQUE_WORDS+"（コース間の重複を除く）";
+  var dv=dailyView(state,dateKey(new Date()));
+  $("dailyCount").textContent=Math.min(dv.answered,DAILY_GOAL)+" / "+DAILY_GOAL+"問";
+  $("dailyNote").textContent=dv.done?"今日の旅は完了です。続きもどうぞ":
+    "あと"+(DAILY_GOAL-dv.answered)+"問で今日の旅が完了します";
+  $("dailyStreak").textContent=dv.streak>0?"連続"+dv.streak+"日":"";
+  $("dailyFill").style.width=Math.min(100,dv.answered/DAILY_GOAL*100)+"%";
+  $("dailyBar").setAttribute("aria-valuenow",Math.min(dv.answered,DAILY_GOAL));
   $("hudTurns").textContent=state.turns;
   $("hudStreak").textContent=state.streak;
   var best=state.best[COURSES[state.course].id];
@@ -422,7 +490,7 @@ function renderRecords(){
   $("stRate").textContent=state.answered?Math.round(state.correct/state.answered*100)+"%":"—";
   var clears=0;Object.keys(state.clears).forEach(function(k){clears+=state.clears[k];});
   $("stClears").textContent=clears;
-  $("stMastered").textContent=mastered.length;
+  $("stMastered").textContent=masteredU;
   function chips(box,ids,cls,empty){
     var el=$(box);el.innerHTML="";
     if(!ids.length){el.innerHTML='<p class="empty">'+empty+"</p>";return;}
@@ -471,6 +539,28 @@ function nextQuestion(){
   $("diceBtn").disabled=true;
   $("nextBtn").hidden=true;
   $("dice").textContent="?";
+  updateListen();
+}
+function speechOk(){return typeof window!=="undefined"&&"speechSynthesis" in window&&"SpeechSynthesisUtterance" in window;}
+function updateListen(){
+  var b=$("listenBtn");if(!b)return;
+  if(!speechOk()){b.disabled=true;b.textContent="🔊 発音（このブラウザでは使えません）";return;}
+  var locked=current&&current.reverse&&phase==="quiz";
+  b.disabled=!!locked;
+  b.textContent=locked?"🔊 発音は解答後に":"🔊 発音を聞く";
+}
+function speakWord(){
+  if(!current||!speechOk())return;
+  if(current.reverse&&phase==="quiz")return;
+  var en=COURSES[current.course].words[current.word][0];
+  try{
+    window.speechSynthesis.cancel();
+    var u=new SpeechSynthesisUtterance(en);
+    u.lang="en-US";u.rate=0.9;
+    var v=window.speechSynthesis.getVoices().filter(function(x){return x.lang&&x.lang.toLowerCase().indexOf("en")===0;})[0];
+    if(v)u.voice=v;
+    window.speechSynthesis.speak(u);
+  }catch(e){toast("発音を再生できませんでした");}
 }
 function answer(i){
   if(phase!=="quiz"||!current)return;
@@ -479,6 +569,7 @@ function answer(i){
   var id=wordId(state.course,current.word);
   var ok=i===current.answer;
   state.answered++;state.turns++;
+  var dailyJustDone=recordDaily(state,dateKey(new Date()));
   var buttons=$("choices").children;
   for(var k=0;k<buttons.length;k++){
     buttons[k].disabled=true;
@@ -492,13 +583,18 @@ function answer(i){
     $("msg").innerHTML="正解！ "+w[0]+" = "+w[1]+
       '<span class="sub">サイコロを振って進みましょう'+(state.streak>=3?"（"+state.streak+"連続正解中）":"")+"</span>";
     $("diceBtn").disabled=false;
+    if(dailyJustDone)$("msg").innerHTML+='<span class="sub">今日の旅10問が完了しました（連続'+state.daily.streak+'日）。</span>';
+    updateListen();
     $("diceBtn").focus();
   }else{
     state.streak=0;
+    if((state.counts[id]||0)>0)state.counts[id]--;  // 覚えた単語でも間違えたら1段戻す
     if(state.review.indexOf(id)<0)state.review.push(id);
     $("msg").innerHTML="おしい。正解は "+w[0]+" = "+w[1]+
       '<span class="sub">この単語は復習帳に入りました。覚えたら「次の問題へ」を押してください。</span>';
     $("nextBtn").hidden=false;
+    if(dailyJustDone)$("msg").innerHTML+='<span class="sub">今日の旅10問が完了しました（連続'+state.daily.streak+'日）。</span>';
+    updateListen();
     save();renderAll();
     $("nextBtn").focus();
     return;
@@ -557,7 +653,7 @@ function switchCourse(i){
     phase="finished";
     $("qLabel").textContent="旅の終わり";$("qWord").textContent="⚑";
     $("qHint").textContent=COURSES[i].name+"をゴールしています。";
-    $("choices").innerHTML="";$("nextBtn").hidden=true;$("diceBtn").disabled=true;
+    $("choices").innerHTML="";$("nextBtn").hidden=true;$("diceBtn").disabled=true;current=null;updateListen();
     $("msg").innerHTML="ゴール済みです。"+'<span class="sub">「最初から」でもう一度旅できます。</span>';
   }else{
     nextQuestion();
@@ -572,9 +668,11 @@ function restart(){
   save();renderAll();nextQuestion();
 }
 function copyRecord(){
-  var mastered=masteredIds(state);
+  var masteredU=masteredUnique(state);
+  var dv=dailyView(state,dateKey(new Date()));
   var lines=["英単語すごろく — 旅の記録",
-    "称号: "+titleFor(mastered.length)+"（覚えた単語 "+mastered.length+"/120）",
+    "称号: "+titleFor(masteredU)+"（覚えた単語 "+masteredU+"/"+UNIQUE_WORDS+"）",
+    "今日の旅: "+Math.min(dv.answered,DAILY_GOAL)+"/"+DAILY_GOAL+"問"+(dv.streak?"・連続"+dv.streak+"日":""),
     "答えた問題: "+state.answered+"問 / 正解率 "+
       (state.answered?Math.round(state.correct/state.answered*100)+"%":"—")];
   COURSES.forEach(function(c){
@@ -596,18 +694,26 @@ function init(){
     $("qLabel").textContent="旅の終わり";
     $("qWord").textContent="⚑";
     $("qHint").textContent=COURSES[state.course].name+"をゴールしています。";
-    $("choices").innerHTML="";$("nextBtn").hidden=true;
+    $("choices").innerHTML="";$("nextBtn").hidden=true;current=null;updateListen();
     $("msg").innerHTML="ゴール済みです。"+'<span class="sub">「最初から」か、上のコース選択で次の旅へ。</span>';
   }else{
     nextQuestion();
     if(state.pos>0||state.turns>0)$("msg").textContent="前回の続きから再開しました（"+state.pos+"マス目）。";
   }
+  $("listenBtn").addEventListener("click",speakWord);
   $("diceBtn").addEventListener("click",rollDice);
   $("nextBtn").addEventListener("click",function(){if(phase==="answered")nextQuestion();});
   $("restartBtn").addEventListener("click",restart);
   $("copyBtn").addEventListener("click",copyRecord);
+  var resetArmed=false,resetTimer=null;
   $("resetBtn").addEventListener("click",function(){
-    if(!window.confirm("旅の記録をすべて消しますか？"))return;
+    if(!resetArmed){
+      resetArmed=true;$("resetBtn").textContent="本当に消す（もう一度押す）";
+      clearTimeout(resetTimer);
+      resetTimer=setTimeout(function(){resetArmed=false;$("resetBtn").textContent="記録を消す";},4000);
+      return;
+    }
+    resetArmed=false;clearTimeout(resetTimer);$("resetBtn").textContent="記録を消す";
     state=sanitize(null);lastWord=-1;
     try{localStorage.removeItem(KEY);}catch(e){}
     save();renderAll();nextQuestion();
@@ -615,7 +721,8 @@ function init(){
   });
   document.addEventListener("keydown",function(e){
     if(e.metaKey||e.ctrlKey||e.altKey)return;
-    if(phase==="quiz"&&["1","2","3","4"].indexOf(e.key)>=0)answer(+e.key-1);
+    if(e.key==="l"||e.key==="L")speakWord();
+    else if(phase==="quiz"&&["1","2","3","4"].indexOf(e.key)>=0)answer(+e.key-1);
     else if(phase==="answered"&&e.key==="Enter"&&document.activeElement!==$("diceBtn")&&document.activeElement!==$("nextBtn")){
       if(!$("nextBtn").hidden)nextQuestion();else rollDice();
     }
