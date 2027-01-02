@@ -190,8 +190,9 @@ footer{margin-top:28px;color:var(--muted);font-size:13px}
         <button class="primary" id="diceBtn" disabled>サイコロを振る</button>
         <button class="primary" id="nextBtn" hidden>次の問題へ</button>
         <button class="ghost" id="restartBtn">最初から</button>
+        <button class="ghost" id="reviewBtn" aria-pressed="false">復習帳だけ出題</button>
       </div>
-      <p class="q-hint" style="margin-top:14px">キーボード: 1〜4で解答、Lで発音、Enterでサイコロ／次の問題。意味→英語の問題では、答えが分かってしまうので解答後に発音が聞けます。コースを替えても進行はコースごとに残ります。</p>
+      <p class="q-hint" style="margin-top:14px">キーボード: 1〜4で解答、Lで発音、Rで復習帳だけ出題の切替、Enterでサイコロ／次の問題。正解して振っていないサイコロは、再読み込みやコース切替をしてもコースごとに残ります。意味→英語の問題では、答えが分かってしまうので解答後に発音が聞けます。コースを替えても進行はコースごとに残ります。</p>
     </section>
   </div>
 
@@ -281,9 +282,9 @@ function makeQuestion(courseIdx,wordIdx,reverse,rnd){
 }
 function sanitize(raw){
   var s={v:2,course:0,pos:0,turns:0,streak:0,unlocked:1,
-         answered:0,correct:0,clears:{},best:{},counts:{},review:[],finished:false,progress:{},
+         answered:0,correct:0,clears:{},best:{},counts:{},review:[],finished:false,pending:false,progress:{},
          daily:{date:"",answered:0,streak:0,lastGoal:""}};
-  COURSES.forEach(function(c){s.progress[c.id]={pos:0,turns:0,finished:false};});
+  COURSES.forEach(function(c){s.progress[c.id]={pos:0,turns:0,finished:false,pending:false};});
   if(!raw||typeof raw!=="object")return s;
   function num(v,lo,hi,d){return (typeof v==="number"&&isFinite(v))?Math.min(hi,Math.max(lo,Math.floor(v))):d;}
   s.course=num(raw.course,0,COURSES.length-1,0);
@@ -333,16 +334,17 @@ function sanitize(raw){
       var pr=raw.progress[c.id];
       if(pr&&typeof pr==="object"){
         var pp=num(pr.pos,0,GOAL,0);
+        var fin=pr.finished===true&&pp===GOAL;
         s.progress[c.id]={pos:pp,turns:num(pr.turns,0,100000,0),
-                          finished:pr.finished===true&&pp===GOAL};
+                          finished:fin,pending:pr.pending===true&&!fin&&pp<GOAL};
       }
     });
   }else{
     // v1 migration: the single pos/turns belonged to the current course
-    s.progress[COURSES[s.course].id]={pos:s.pos,turns:s.turns,finished:s.finished};
+    s.progress[COURSES[s.course].id]={pos:s.pos,turns:s.turns,finished:s.finished,pending:raw.pending===true&&!s.finished&&s.pos<GOAL};
   }
   var cur=s.progress[COURSES[s.course].id];
-  s.pos=cur.pos;s.turns=cur.turns;s.finished=cur.finished;
+  s.pos=cur.pos;s.turns=cur.turns;s.finished=cur.finished;s.pending=!!cur.pending;
   return s;
 }
 function masteredIds(s){return Object.keys(s.counts).filter(function(id){return s.counts[id]>=2&&s.review.indexOf(id)<0;});}
@@ -386,6 +388,9 @@ function wordWeight(s,courseIdx,i){
   if(c===1)return 3;                           // one more correct to master
   return 4;                                    // unseen
 }
+function reviewIdsInCourse(s,courseIdx){
+  return s.review.filter(function(id){return id.split(":")[0]===String(courseIdx);});
+}
 function pickWeightedIndex(weights,rnd,exclude){
   var total=0;
   for(var i=0;i<weights.length;i++)if(i!==exclude)total+=weights[i];
@@ -402,10 +407,10 @@ function pickWeightedIndex(weights,rnd,exclude){
 /* ===== 状態と保存 ===== */
 var KEY="eigo-sugoroku-v1";
 var state=sanitize(null);
-var current=null, phase="quiz", lastWord=-1;
+var current=null, phase="quiz", lastWord=-1, reviewOnly=false;
 var saveOk=true;
 function syncProgress(){
-  state.progress[COURSES[state.course].id]={pos:state.pos,turns:state.turns,finished:state.finished};
+  state.progress[COURSES[state.course].id]={pos:state.pos,turns:state.turns,finished:state.finished,pending:!!state.pending};
 }
 function save(){
   syncProgress();
@@ -507,14 +512,42 @@ function renderRecords(){
   chips("reviewBox",state.review,"","いまは空です。間違えた単語がここにたまります。");
   chips("masteredBox",mastered," mastered","2回正解した単語がここに集まります。");
 }
-function renderAll(){renderCourses();renderBoard();renderRecords();}
+function renderReviewBtn(){
+  var b=$("reviewBtn");if(!b)return;
+  var n=reviewIdsInCourse(state,state.course).length;
+  if(reviewOnly&&n===0)reviewOnly=false;
+  b.setAttribute("aria-pressed",reviewOnly?"true":"false");
+  b.textContent=reviewOnly?"復習帳だけ出題中（"+n+"語）":"復習帳だけ出題（"+n+"語）";
+  b.disabled=n===0&&!reviewOnly;
+}
+function renderAll(){renderCourses();renderBoard();renderRecords();renderReviewBtn();}
 
 function pickWord(){
+  if(reviewOnly){
+    var ids=reviewIdsInCourse(state,state.course)
+      .map(function(id){return +id.split(":")[1];})
+      .filter(function(i){return i!==lastWord;});
+    if(ids.length)return ids[Math.floor(Math.random()*ids.length)];
+    if(reviewIdsInCourse(state,state.course).length)
+      return +reviewIdsInCourse(state,state.course)[0].split(":")[1];
+    reviewOnly=false;
+  }
   var weights=[];
   for(var i=0;i<COURSES[state.course].words.length;i++)weights.push(wordWeight(state,state.course,i));
   return pickWeightedIndex(weights,Math.random,lastWord);
 }
+function showPending(){
+  phase="answered";current=null;
+  $("qLabel").textContent="サイコロが残っています";
+  var qw=$("qWord");qw.textContent="⚄";qw.className="q-word";
+  $("qHint").textContent="前回正解した分のサイコロです。振ると駒が進みます。";
+  $("choices").innerHTML="";
+  $("diceBtn").disabled=false;$("nextBtn").hidden=true;
+  $("dice").textContent="?";$("restartBtn").disabled=false;
+  updateListen();
+}
 function nextQuestion(){
+  if(state.pending&&!state.finished){showPending();return;}
   phase="quiz";
   var idx=pickWord();lastWord=idx;
   current=makeQuestion(state.course,idx,Math.random()<0.3,Math.random);
@@ -564,6 +597,7 @@ function speakWord(){
 }
 function answer(i){
   if(phase!=="quiz"||!current)return;
+  var snapshot=JSON.stringify(state);
   phase="answered";
   var w=COURSES[state.course].words[current.word];
   var id=wordId(state.course,current.word);
@@ -577,6 +611,7 @@ function answer(i){
     else if(k===i)buttons[k].classList.add("wrong");
   }
   if(ok){
+    state.pending=true;
     state.correct++;state.streak++;
     state.counts[id]=(state.counts[id]||0)+1;
     state.review=state.review.filter(function(r){return r!==id;});
@@ -595,22 +630,41 @@ function answer(i){
     $("nextBtn").hidden=false;
     if(dailyJustDone)$("msg").innerHTML+='<span class="sub">今日の旅10問が完了しました（連続'+state.daily.streak+'日）。</span>';
     updateListen();
-    save();renderAll();
+    if(!save()){rollbackAnswer(snapshot);return;}
+    renderAll();
     $("nextBtn").focus();
     return;
   }
-  save();renderAll();
+  if(reviewOnly&&reviewIdsInCourse(state,state.course).length===0){
+    reviewOnly=false;
+    $("msg").innerHTML+='<span class="sub">このコースの復習帳が空になったので、通常出題に戻ります。</span>';
+  }
+  if(!save()){rollbackAnswer(snapshot);return;}
+  renderAll();
+}
+function rollbackAnswer(snapshot){
+  state=sanitize(JSON.parse(snapshot));phase="quiz";
+  var buttons=$("choices").children;
+  for(var k=0;k<buttons.length;k++){buttons[k].disabled=false;
+    buttons[k].classList.remove("correct","wrong");}
+  $("diceBtn").disabled=true;$("nextBtn").hidden=true;
+  $("msg").textContent="保存できなかったので、この解答は取り消しました。もう一度選んでください。";
+  renderAll();updateListen();
 }
 function rollDice(){
-  if(phase!=="answered")return;
+  if(phase!=="answered"||!state.pending)return;
   phase="rolling";
-  $("diceBtn").disabled=true;
+  $("diceBtn").disabled=true;$("restartBtn").disabled=true;$("reviewBtn").disabled=true;
+  var cb=$("courses").children;
+  for(var k=0;k<cb.length;k++)cb[k].disabled=true;
   var dice=1+Math.floor(Math.random()*6);
   var el=$("dice");
   var reduced=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   el.textContent=dice;
   if(!reduced){el.classList.remove("rolling");void el.offsetWidth;el.classList.add("rolling");}
   setTimeout(function(){
+    var snapshot=JSON.stringify(state);
+    state.pending=false;
     var moved=movePos(state.pos,dice);
     state.pos=moved.pos;
     var note=moved.note==="bounce"?"ゴールを通り過ぎて折り返しました。":"";
@@ -633,21 +687,31 @@ function rollDice(){
         '<span class="sub">'+(unlockedNow?COURSES[state.course+1].name+"が解放されました。":"")+
         "「最初から」でもう一度、コースを替えても遊べます。</span>";
       phase="finished";
-      save();renderAll();
+      if(!save()){rollbackRoll(snapshot);return;}
+      $("restartBtn").disabled=false;
+      renderAll();
       return;
     }
     $("msg").innerHTML=dice+"が出て、"+state.pos+"マス目へ。"+
       (note?'<span class="sub">'+note+"</span>":"");
-    save();renderAll();
+    if(!save()){rollbackRoll(snapshot);return;}
+    $("restartBtn").disabled=false;
+    renderAll();
     nextQuestion();
   },reduced?60:480);
 }
+function rollbackRoll(snapshot){
+  state=sanitize(JSON.parse(snapshot));
+  $("msg").textContent="保存できなかったので、駒は動かしませんでした。サイコロは残っています。";
+  renderAll();showPending();
+}
 function switchCourse(i){
+  if(phase==="rolling"){toast("サイコロが転がっている間はコースを替えられません");return;}
   if(i>=state.unlocked||i===state.course)return;
   syncProgress();
   state.course=i;state.streak=0;lastWord=-1;
   var pr=state.progress[COURSES[i].id];
-  state.pos=pr.pos;state.turns=pr.turns;state.finished=pr.finished;
+  state.pos=pr.pos;state.turns=pr.turns;state.finished=pr.finished;state.pending=!!pr.pending;
   save();renderAll();
   if(state.finished){
     phase="finished";
@@ -657,15 +721,32 @@ function switchCourse(i){
     $("msg").innerHTML="ゴール済みです。"+'<span class="sub">「最初から」でもう一度旅できます。</span>';
   }else{
     nextQuestion();
-    $("msg").textContent=state.pos>0||state.turns>0?
+    $("msg").textContent=state.pending?
+      COURSES[i].name+"に、振っていないサイコロが残っています。":
+      state.pos>0||state.turns>0?
       COURSES[i].name+"の続きです（"+state.pos+"マス目・"+state.turns+"ターン）。":
       COURSES[i].name+"のスタートに立ちました。";
   }
 }
 function restart(){
-  state.pos=0;state.turns=0;state.streak=0;state.finished=false;lastWord=-1;
+  if(phase==="rolling"){toast("サイコロが転がっている間は最初に戻れません");return;}
+  state.pos=0;state.turns=0;state.streak=0;state.finished=false;state.pending=false;lastWord=-1;
   $("msg").textContent="スタートに戻りました。";
   save();renderAll();nextQuestion();
+}
+function toggleReviewOnly(){
+  if(phase==="rolling"){toast("サイコロが転がっている間は出題を替えられません");return;}
+  if(!reviewOnly&&reviewIdsInCourse(state,state.course).length===0){
+    toast("このコースの復習帳は空です");return;
+  }
+  reviewOnly=!reviewOnly;lastWord=-1;
+  renderReviewBtn();
+  if(state.pending||state.finished){
+    toast(reviewOnly?"次の問題から復習帳だけ出題します":"通常出題に戻します");
+    return;
+  }
+  nextQuestion();
+  $("msg").textContent=reviewOnly?"復習帳の単語だけ出題します。":"通常出題に戻しました。";
 }
 function copyRecord(){
   var masteredU=masteredUnique(state);
@@ -698,15 +779,18 @@ function init(){
     $("msg").innerHTML="ゴール済みです。"+'<span class="sub">「最初から」か、上のコース選択で次の旅へ。</span>';
   }else{
     nextQuestion();
-    if(state.pos>0||state.turns>0)$("msg").textContent="前回の続きから再開しました（"+state.pos+"マス目）。";
+    if(state.pending)$("msg").textContent="前回正解したサイコロが残っています。振って進みましょう。";
+    else if(state.pos>0||state.turns>0)$("msg").textContent="前回の続きから再開しました（"+state.pos+"マス目）。";
   }
   $("listenBtn").addEventListener("click",speakWord);
   $("diceBtn").addEventListener("click",rollDice);
   $("nextBtn").addEventListener("click",function(){if(phase==="answered")nextQuestion();});
   $("restartBtn").addEventListener("click",restart);
+  $("reviewBtn").addEventListener("click",toggleReviewOnly);
   $("copyBtn").addEventListener("click",copyRecord);
   var resetArmed=false,resetTimer=null;
   $("resetBtn").addEventListener("click",function(){
+    if(phase==="rolling"){toast("サイコロが転がっている間は記録を消せません");return;}
     if(!resetArmed){
       resetArmed=true;$("resetBtn").textContent="本当に消す（もう一度押す）";
       clearTimeout(resetTimer);
@@ -714,7 +798,7 @@ function init(){
       return;
     }
     resetArmed=false;clearTimeout(resetTimer);$("resetBtn").textContent="記録を消す";
-    state=sanitize(null);lastWord=-1;
+    state=sanitize(null);lastWord=-1;reviewOnly=false;
     try{localStorage.removeItem(KEY);}catch(e){}
     save();renderAll();nextQuestion();
     $("msg").textContent="記録を消して、新しい旅を始めました。";
@@ -722,6 +806,7 @@ function init(){
   document.addEventListener("keydown",function(e){
     if(e.metaKey||e.ctrlKey||e.altKey)return;
     if(e.key==="l"||e.key==="L")speakWord();
+    else if(e.key==="r"||e.key==="R")toggleReviewOnly();
     else if(phase==="quiz"&&["1","2","3","4"].indexOf(e.key)>=0)answer(+e.key-1);
     else if(phase==="answered"&&e.key==="Enter"&&document.activeElement!==$("diceBtn")&&document.activeElement!==$("nextBtn")){
       if(!$("nextBtn").hidden)nextQuestion();else rollDice();
